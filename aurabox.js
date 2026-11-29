@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuraBox
 // @namespace    http://tampermonkey.net/
-// @version      vAlpha.2.8.1
+// @version      vAlpha.2.9.0
 // @description  Theming Agent for SchoolBox
 // @author       Cyclate
 // @match        https://link.stleonards.vic.edu.au/*
@@ -14,56 +14,68 @@
 (function () {
     "use strict";
 
-    const VERSION = "vAlpha.2.8.1";
+    const VERSION = "vAlpha.2.9.0";
 
-    // --- CONFIGURATION & STATE ---
+    const defaultTransparency = "40";
 
-    // Default transparency
-    const defaultTransparency = "5f";
+    // CONFIGURATION
 
-    // Initialize Default Theme
-    let theme = {
-        transparency: defaultTransparency,
-        blur_amount: 10,
-        backgroundImage: "https://files.catbox.moe/hzkn8s.png",
-
-        // Colors constructed using transparency
-        background: "#0b0f14" + defaultTransparency,
-        background_light: "#1a2029" + defaultTransparency,
-        background_lighter: "#2a313d" + defaultTransparency,
-        surface: "#12161c" + defaultTransparency,
-        border: "#0b0f14",
-        text: "#d0d6e0",
-        secondaryText: "#a0a6b0",
-        heading: "#f0f4f8",
-        accent: "#82b3e8",
-        accent_darker: "#203d5c",
-        tableBg: "#12171d" + defaultTransparency,
-        tableHeader: "#1a2029" + defaultTransparency,
-        inputBg: "#1c222b",
-        inputDisabled: "#12171d",
-        selectionBg: "#3a7fc4" + defaultTransparency,
-        selectionText: "#e6ecf2",
-        scroll_track: "#1f242c",
-        scroll_thumb: "#3b404c",
-        scroll_thumb_hover: "#424754",
-        scroll_thumb_active: "#494e5c",
-        scroll_corner: "#181d24",
-    };
-
-    let gradeTheme = [
-        "#82b3e8",
-        "#5c91c0",
-        "#3a6d99",
-        "#325f87",
-        "#2a5175",
-        "#234463",
-        "#1c3651",
-        "#151f2f",
+    const translucentThemeKeys = [
+        "background",
+        "background_light",
+        "background_lighter",
+        "surface",
+        "tableBg",
+        "tableHeader",
+        "selectionBg",
     ];
 
-    // Global Style Element
+    const defaultTheme = {
+        transparency: defaultTransparency,
+        blur_amount: 10,
+        timetableColorOpacity: 11,
+        timetableHeadingMix: 63,
+        backgroundImage: "https://w.wallhaven.cc/full/ml/wallhaven-mlr9v8.jpg",
+
+        background: "#121113" + defaultTransparency,
+        background_light: "#1f1c21" + defaultTransparency,
+        background_lighter: "#2e2b31" + defaultTransparency,
+        surface: "#171519" + defaultTransparency,
+        border: "#121113",
+        text: "#e6e3e8",
+        secondaryText: "#b3abba",
+        heading: "#f5f3f7",
+        accent: "#a670db",
+        accent_darker: "#382150",
+        tableBg: "#1a181b" + defaultTransparency,
+        tableHeader: "#242126" + defaultTransparency,
+        inputBg: "#211f23",
+        inputDisabled: "#141316",
+        selectionBg: "#6629a3" + defaultTransparency,
+        selectionText: "#ffffff",
+        scroll_track: "#1a191a",
+        scroll_thumb: "#403d42",
+        scroll_thumb_hover: "#59565d",
+        scroll_thumb_active: "#736f77",
+        scroll_corner: "#1a191a",
+    };
+
+    const defaultGradeTheme = [
+        "#995cd6",
+        "#8c4dcb",
+        "#8040bf",
+        "#733fa6",
+        "#663d8f",
+        "#593a78",
+        "#4d3663",
+        "#403050",
+    ];
+
+    let theme = { ...defaultTheme };
+    let gradeTheme = [...defaultGradeTheme];
+
     const styleElement = document.createElement("style");
+    let observersInitialized = false;
 
     // --- COLOR MATH FUNCTIONS ---
 
@@ -78,7 +90,7 @@
             l = (max + min) / 2;
 
         if (max === min) {
-            h = s = 0; // achromatic
+            h = s = 0;
         } else {
             const d = max - min;
             s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
@@ -111,119 +123,105 @@
         return `#${f(0)}${f(8)}${f(4)}`;
     }
 
-    // --- SETTINGS UI ---
-
-    function openSettingsModal() {
-        if (document.getElementById("aurabox-settings-overlay")) return;
-
-        const overlay = document.createElement("div");
-        overlay.id = "aurabox-settings-overlay";
-        overlay.style.cssText = `
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.7); z-index: 10001;
-            display: flex; justify-content: center; align-items: center;
-            backdrop-filter: blur(5px);
-        `;
-
-        const box = document.createElement("div");
-        box.style.cssText = `
-            background: ${theme.surface};
-            border: 1px solid ${theme.accent};
-            padding: 25px;
-            border-radius: 10px;
-            width: 600px;
-            max-width: 90%;
-            max-height: 90vh;
-            overflow-y: auto;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            color: ${theme.text};
-            font-family: sans-serif;
-        `;
-
-        const formatArray = (arr) => arr.join(", ");
-
-        box.innerHTML = `
-            <h2 style="margin-top:0; color:${theme.heading}; border-bottom: 1px solid ${theme.border}; padding-bottom: 10px;">AuraBox Settings</h2>
-            <div style="margin-bottom: 20px;">
-                <label style="display:block; font-weight:bold; margin-bottom: 5px; color:${theme.heading};">Background Image URL:</label>
-                <input type="text" id="aurabox-bg-input" value="${theme.backgroundImage}"
-                    style="width: 100%; padding: 10px; background: ${theme.inputBg}; color: ${theme.heading}; border: 1px solid ${theme.border}; border-radius: 4px;">
-            </div>
-            <div style="margin-bottom: 20px;">
-                <label style="display:block; font-weight:bold; margin-bottom: 5px; color:${theme.heading};">Grade Gradient Theme (Comma separated hex):</label>
-                <textarea id="aurabox-grades-input" rows="2"
-                    style="width: 100%; padding: 10px; background: ${theme.inputBg}; color: ${theme.secondaryText}; border: 1px solid ${theme.border}; border-radius: 4px; font-family: monospace; font-size: 0.8em;">${formatArray(gradeTheme)}</textarea>
-            </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px;">
-                <button id="aurabox-close-btn" style="padding: 8px 15px; background: transparent; border: 1px solid ${theme.secondaryText}; color: ${theme.secondaryText}; border-radius: 4px; cursor: pointer;">Cancel</button>
-                <button id="aurabox-save-btn" style="padding: 8px 20px; background: ${theme.accent}; border: none; color: ${theme.background}; font-weight: bold; border-radius: 4px; cursor: pointer;">Save & Reload</button>
-            </div>
-        `;
-
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-
-        document.getElementById("aurabox-close-btn").onclick = () =>
-            overlay.remove();
-
-        document.getElementById("aurabox-save-btn").onclick = () => {
-            const bgInput = document
-                .getElementById("aurabox-bg-input")
-                .value.trim();
-            const gradesInput = document
-                .getElementById("aurabox-grades-input")
-                .value.trim();
-
-            if (bgInput) {
-                theme.backgroundImage = bgInput;
-                try {
-                    gradeTheme = gradesInput
-                        .split(",")
-                        .map((c) => c.trim())
-                        .filter((c) => c.startsWith("#"));
-
-                    saveTheme();
-                    showNotification("Settings Saved. Reloading...");
-                    setTimeout(() => window.location.reload(), 500);
-                } catch (e) {
-                    showNotification(
-                        "Error parsing theme. Check format.",
-                        true,
-                    );
-                }
-            } else {
-                showNotification("URL cannot be empty", true);
-            }
-        };
-
-        overlay.onclick = (e) => {
-            if (e.target === overlay) overlay.remove();
-        };
+    function hexToRgb(hex) {
+        if (typeof hex !== "string") return [130, 179, 232];
+        const clean = hex.trim().replace("#", "");
+        if (clean.length < 6) return [130, 179, 232];
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+            return [130, 179, 232];
+        }
+        return [r, g, b];
     }
 
-    // --- EXPORT / IMPORT LOGIC ---
+    function applyAlphaToHex(hex, alphaHex) {
+        if (typeof hex !== "string") return hex;
+        const clean = hex.trim();
+        if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(clean)) {
+            return clean.slice(0, 7) + alphaHex;
+        }
+        return hex;
+    }
 
-    function exportThemeFromImage() {
-        showNotification("Analyzing background image...", false);
+    function toSolidHex(hex) {
+        if (typeof hex !== "string") return "#12161c";
+        const clean = hex.trim();
+        if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(clean)) {
+            return clean.slice(0, 7);
+        }
+        return clean;
+    }
+
+    function hexAlphaToPercent(alphaHex) {
+        const parsed = parseInt(String(alphaHex || defaultTransparency), 16);
+        if (Number.isNaN(parsed)) return 37;
+        return Math.max(0, Math.min(100, Math.round((parsed / 255) * 100)));
+    }
+
+    function percentToHexAlpha(percent) {
+        const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+        return Math.round((clamped / 100) * 255)
+            .toString(16)
+            .padStart(2, "0");
+    }
+
+    function setThemeTransparency(alphaHex) {
+        const normalized = /^[0-9a-fA-F]{2}$/.test(String(alphaHex))
+            ? String(alphaHex).toLowerCase()
+            : defaultTransparency;
+        theme.transparency = normalized;
+        for (const key of translucentThemeKeys) {
+            theme[key] = applyAlphaToHex(theme[key], normalized);
+        }
+    }
+
+    // --- THEME STORAGE, GENERATION, IMPORT & EXPORT ---
+
+    function loadSavedTheme() {
+        const savedData = GM_getValue("AuraBoxTheme", null);
+        if (savedData && savedData.theme) {
+            theme = { ...defaultTheme, ...savedData.theme };
+            if (Array.isArray(savedData.gradeTheme) && savedData.gradeTheme.length > 0) {
+                gradeTheme = [...savedData.gradeTheme];
+            }
+        } else {
+            theme = { ...defaultTheme };
+            gradeTheme = [...defaultGradeTheme];
+        }
+    }
+
+    function saveTheme() {
+        GM_setValue("AuraBoxTheme", {
+            theme,
+            gradeTheme,
+            timestamp: new Date().toISOString(),
+        });
+    }
+
+    function generateThemeFromImage(imageUrl, onSuccess) {
+        const url = (imageUrl || "").trim();
+        if (!url) {
+            showNotification("Background URL cannot be empty.", true);
+            return;
+        }
+
+        showNotification("Generating theme from image...", false);
 
         const img = new Image();
         img.crossOrigin = "Anonymous";
-        img.src = theme.backgroundImage;
+        img.src = url;
 
         img.onload = () => {
             try {
                 const canvas = document.createElement("canvas");
                 const ctx = canvas.getContext("2d");
                 canvas.width = 100;
-                canvas.height = 100 * (img.height / img.width);
+                canvas.height = Math.max(1, Math.round(100 * (img.height / img.width)));
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-                const data = ctx.getImageData(
-                    0,
-                    0,
-                    canvas.width,
-                    canvas.height,
-                ).data;
+                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
                 let r = 0,
                     g = 0,
                     b = 0,
@@ -246,26 +244,28 @@
                 g = Math.floor(g / count);
                 b = Math.floor(b / count);
 
-                const [h, s, l] = rgbToHsl(r, g, b);
+                const [h, s] = rgbToHsl(r, g, b);
                 const bgSat = Math.min(s * 100, 30);
                 const accSat = Math.max(s * 100, 60);
+                const alpha = theme.transparency || defaultTransparency;
 
-                const newTheme = {
-                    backgroundImage: theme.backgroundImage,
-                    background: hslToHex(h, bgSat * 0.6, 7),
-                    background_light: hslToHex(h, bgSat * 0.6, 12),
-                    background_lighter: hslToHex(h, bgSat * 0.5, 18),
-                    surface: hslToHex(h, bgSat * 0.6, 9),
+                const generatedTheme = {
+                    backgroundImage: url,
+                    background: hslToHex(h, bgSat * 0.6, 7) + alpha,
+                    background_light: hslToHex(h, bgSat * 0.6, 12) + alpha,
+                    background_lighter: hslToHex(h, bgSat * 0.5, 18) + alpha,
+                    surface: hslToHex(h, bgSat * 0.6, 9) + alpha,
                     border: hslToHex(h, bgSat * 0.6, 7),
                     text: hslToHex(h, 10, 90),
                     secondaryText: hslToHex(h, 10, 70),
                     heading: hslToHex(h, 20, 96),
                     accent: hslToHex(h, accSat, 65),
-                    tableBg: hslToHex(h, bgSat * 0.6, 10),
-                    tableHeader: hslToHex(h, bgSat * 0.6, 14),
+                    accent_darker: hslToHex(h, accSat * 0.7, 22),
+                    tableBg: hslToHex(h, bgSat * 0.6, 10) + alpha,
+                    tableHeader: hslToHex(h, bgSat * 0.6, 14) + alpha,
                     inputBg: hslToHex(h, bgSat * 0.5, 13),
                     inputDisabled: hslToHex(h, bgSat * 0.5, 8),
-                    selectionBg: hslToHex(h, accSat, 40),
+                    selectionBg: hslToHex(h, accSat, 40) + alpha,
                     selectionText: "#ffffff",
                     scroll_track: hslToHex(h, bgSat * 0.3, 10),
                     scroll_thumb: hslToHex(h, bgSat * 0.3, 25),
@@ -274,43 +274,27 @@
                     scroll_corner: hslToHex(h, bgSat * 0.3, 10),
                 };
 
-                const newGradeTheme = [];
+                const generatedGrades = [];
                 for (let i = 0; i < 8; i++) {
                     const stepL = 60 - i * 5;
                     const stepS = accSat - i * 5;
-                    newGradeTheme.push(
-                        hslToHex(h, Math.max(stepS, 20), Math.max(stepL, 15)),
+                    generatedGrades.push(
+                        hslToHex(h, Math.max(stepS, 20), Math.max(stepL, 15))
                     );
                 }
 
-                const themeExport = {
-                    theme: newTheme, // Fixed: was 'themes'
-                    gradeTheme: newGradeTheme,
-                    version: VERSION,
-                    source: "Auto-generated from background",
-                    exportDate: new Date().toISOString(),
-                };
+                theme = { ...theme, ...generatedTheme };
+                gradeTheme = generatedGrades;
+                saveTheme();
+                applyTheme();
 
-                const dataStr = JSON.stringify(themeExport, null, 2);
-                const dataUri =
-                    "data:application/json;charset=utf-8," +
-                    encodeURIComponent(dataStr);
-                const exportFileDefaultName = `AuraBox-generated-theme-${new Date().toISOString().split("T")[0]}.json`;
-
-                const linkElement = document.createElement("a");
-                linkElement.setAttribute("href", dataUri);
-                linkElement.setAttribute("download", exportFileDefaultName);
-                linkElement.click();
-
-                showNotification(
-                    "Theme generated and downloaded! (Not applied)",
-                    false,
-                );
+                if (typeof onSuccess === "function") onSuccess();
+                showNotification("Theme generated and applied!", false);
             } catch (e) {
                 console.error(e);
                 showNotification(
                     "Could not read image data (CORS restriction likely).",
-                    true,
+                    true
                 );
             }
         };
@@ -320,108 +304,301 @@
         };
     }
 
-    function loadSavedTheme() {
-        const savedData = GM_getValue("AuraBoxTheme", null);
-        if (savedData && savedData.theme) {
-            theme = { ...theme, ...savedData.theme };
-            gradeTheme = savedData.gradeTheme || gradeTheme;
-        }
-    }
-
-    function saveTheme() {
-        const saveData = {
-            theme: theme, // Fixed: was 'themes', shadowing global
-            gradeTheme: gradeTheme,
-            timestamp: new Date().toISOString(),
-        };
-        GM_setValue("AuraBoxTheme", saveData);
-    }
-
     function exportTheme() {
         const exportData = {
-            theme: theme, // Fixed: was 'themes', shadowing global
-            gradeTheme: gradeTheme,
+            theme,
+            gradeTheme,
             version: VERSION,
             exportDate: new Date().toISOString(),
         };
 
         const dataStr = JSON.stringify(exportData, null, 2);
         const dataUri =
-            "data:application/json;charset=utf-8," +
-            encodeURIComponent(dataStr);
-        const exportFileDefaultName = `AuraBox-theme-${new Date().toISOString().split("T")[0]}.json`;
+            "data:application/json;charset=utf-8," + encodeURIComponent(dataStr);
+        const filename = `AuraBox-theme-${new Date().toISOString().split("T")[0]}.json`;
 
-        const linkElement = document.createElement("a");
-        linkElement.setAttribute("href", dataUri);
-        linkElement.setAttribute("download", exportFileDefaultName);
-        linkElement.click();
+        const link = document.createElement("a");
+        link.setAttribute("href", dataUri);
+        link.setAttribute("download", filename);
+        link.click();
     }
 
-    function importTheme() {
+    function parseImportedTheme(rawText) {
+        const importedData = JSON.parse(rawText);
+        if (!importedData || typeof importedData !== "object" || Array.isArray(importedData)) {
+            throw new Error("Invalid JSON structure");
+        }
+
+        let sourceColors = null;
+        if (
+            importedData.theme &&
+            typeof importedData.theme === "object" &&
+            !Array.isArray(importedData.theme)
+        ) {
+            sourceColors = importedData.theme;
+        } else if (
+            importedData.colors &&
+            typeof importedData.colors === "object" &&
+            !Array.isArray(importedData.colors)
+        ) {
+            sourceColors = importedData.colors;
+        } else if (
+            typeof importedData.background === "string" ||
+            typeof importedData.surface === "string"
+        ) {
+            sourceColors = importedData;
+        }
+
+        if (!sourceColors) {
+            throw new Error("No valid theme colors found");
+        }
+
+        const nextTheme = { ...defaultTheme };
+        for (const key of Object.keys(defaultTheme)) {
+            if (
+                Object.prototype.hasOwnProperty.call(sourceColors, key) &&
+                sourceColors[key] !== undefined &&
+                sourceColors[key] !== null
+            ) {
+                nextTheme[key] = sourceColors[key];
+            }
+        }
+
+        let nextGrades = [...gradeTheme];
+        if (Array.isArray(importedData.gradeTheme)) {
+            const validGrades = importedData.gradeTheme
+                .filter((c) => typeof c === "string")
+                .map((c) => c.trim())
+                .filter((c) => c.startsWith("#"));
+            if (validGrades.length > 0) {
+                nextGrades = validGrades;
+            }
+        }
+
+        return { nextTheme, nextGrades };
+    }
+
+    function importTheme(onSuccess) {
         const input = document.createElement("input");
         input.type = "file";
-        input.accept = ".json";
+        input.accept = ".json,application/json";
 
         input.onchange = (e) => {
             const file = e.target.files[0];
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function (e) {
+            reader.onload = (ev) => {
                 try {
-                    const importedData = JSON.parse(e.target.result);
+                    const { nextTheme, nextGrades } = parseImportedTheme(ev.target.result);
+                    theme = nextTheme;
+                    gradeTheme = nextGrades;
 
-                    // Support structure where 'theme' key exists
-                    if (
-                        importedData.theme &&
-                        typeof importedData.theme === "object"
-                    ) {
-                        theme = { ...theme, ...importedData.theme };
-                        gradeTheme = importedData.gradeTheme || gradeTheme;
-
-                        saveTheme();
-                        applyTheme();
-                        showNotification("Theme imported successfully!");
-                    }
-                    // Fallback for direct color objects (legacy support if needed)
-                    else if (importedData.colors || importedData.background) {
-                        const colors = importedData.colors || importedData;
-                        theme = { ...theme, ...colors };
-                        if (importedData.gradeTheme)
-                            gradeTheme = importedData.gradeTheme;
-
-                        saveTheme();
-                        applyTheme();
-                        showNotification("Theme imported successfully!");
-                    } else {
-                        showNotification("Invalid theme file format", true);
-                    }
-                } catch (error) {
-                    showNotification("Error parsing theme file", true);
-                    console.error("Theme import error:", error);
+                    saveTheme();
+                    applyTheme();
+                    if (typeof onSuccess === "function") onSuccess();
+                    showNotification("Theme imported and applied!");
+                } catch (err) {
+                    console.error("AuraBox import error:", err);
+                    showNotification("Invalid theme file format.", true);
                 }
+            };
+            reader.onerror = () => {
+                showNotification("Failed to read file.", true);
             };
             reader.readAsText(file);
         };
+
         input.click();
     }
 
     function resetTheme() {
-        if (confirm("Reset to default theme?")) {
+        if (confirm("Reset AuraBox to default theme?")) {
             GM_setValue("AuraBoxTheme", null);
             window.location.reload();
         }
+    }
+
+    // --- BAREBONES UI ---
+
+    function openThemeModal() {
+        if (document.getElementById("aurabox-modal-overlay")) return;
+
+        const overlay = document.createElement("div");
+        overlay.id = "aurabox-modal-overlay";
+        overlay.style.cssText = `
+            position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+            z-index: 10001; display: flex; justify-content: center; align-items: center;
+        `;
+
+        const box = document.createElement("div");
+        box.id = "aurabox-modal";
+        box.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <strong style="font-size:14px;">AuraBox ${VERSION}</strong>
+                <button id="aurabox-close-btn" type="button" style="padding:3px 9px;">✕</button>
+            </div>
+
+            <div style="margin-bottom:10px;">
+                <label style="display:block; margin-bottom:4px;">Background Image URL</label>
+                <input id="aurabox-bg-input" type="text" style="width:100%; padding:6px; box-sizing:border-box;">
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label style="display:block; margin-bottom:4px;">Grade Colors (hex, comma-separated)</label>
+                <input id="aurabox-grades-input" type="text" style="width:100%; padding:6px; box-sizing:border-box; font-family:monospace;">
+            </div>
+
+            <div style="margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
+                    <label for="aurabox-transparency-slider">Default Transparency</label>
+                    <span id="aurabox-transparency-val"></span>
+                </div>
+                <input id="aurabox-transparency-slider" type="range" min="0" max="100" step="1" style="width:100%;">
+            </div>
+
+            <div style="margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
+                    <label for="aurabox-tt-color-slider">Timetable Class Colour</label>
+                    <span id="aurabox-tt-color-val"></span>
+                </div>
+                <input id="aurabox-tt-color-slider" type="range" min="0" max="100" step="1" style="width:100%;">
+            </div>
+
+            <div style="margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
+                    <label for="aurabox-tt-heading-slider">Timetable Heading Mix (Accent ↔ Class)</label>
+                    <span id="aurabox-tt-heading-val"></span>
+                </div>
+                <input id="aurabox-tt-heading-slider" type="range" min="0" max="100" step="1" style="width:100%;">
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between;">
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button id="aurabox-gen-btn" type="button" style="padding:6px 10px;">Generate</button>
+                    <button id="aurabox-import-btn" type="button" style="padding:6px 10px;">Import</button>
+                    <button id="aurabox-export-btn" type="button" style="padding:6px 10px;">Export</button>
+                    <button id="aurabox-reset-btn" type="button" style="padding:6px 10px;">Reset</button>
+                </div>
+                <button id="aurabox-save-btn" type="button" style="padding:6px 14px; font-weight:bold;">Save</button>
+            </div>
+        `;
+
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        const bgInput = document.getElementById("aurabox-bg-input");
+        const gradesInput = document.getElementById("aurabox-grades-input");
+        const transparencySlider = document.getElementById("aurabox-transparency-slider");
+        const transparencyVal = document.getElementById("aurabox-transparency-val");
+        const ttColorSlider = document.getElementById("aurabox-tt-color-slider");
+        const ttColorVal = document.getElementById("aurabox-tt-color-val");
+        const ttHeadingSlider = document.getElementById("aurabox-tt-heading-slider");
+        const ttHeadingVal = document.getElementById("aurabox-tt-heading-val");
+
+        const syncLabels = () => {
+            transparencyVal.textContent = `${transparencySlider.value}%`;
+            ttColorVal.textContent = `${ttColorSlider.value}%`;
+            ttHeadingVal.textContent = `${ttHeadingSlider.value}%`;
+        };
+
+        const syncInputs = () => {
+            bgInput.value = theme.backgroundImage;
+            gradesInput.value = gradeTheme.join(", ");
+            transparencySlider.value = String(hexAlphaToPercent(theme.transparency));
+            ttColorSlider.value = String(
+                Math.max(0, Math.min(100, Number(theme.timetableColorOpacity ?? 10)))
+            );
+            ttHeadingSlider.value = String(
+                Math.max(0, Math.min(100, Number(theme.timetableHeadingMix ?? 50)))
+            );
+            syncLabels();
+        };
+        syncInputs();
+
+        const cancelAndClose = () => {
+            loadSavedTheme();
+            applyTheme();
+            overlay.remove();
+        };
+
+        document.getElementById("aurabox-close-btn").onclick = cancelAndClose;
+        overlay.onclick = (e) => {
+            if (e.target === overlay) cancelAndClose();
+        };
+
+        transparencySlider.oninput = () => {
+            setThemeTransparency(percentToHexAlpha(transparencySlider.value));
+            syncLabels();
+            applyTheme();
+        };
+
+        ttColorSlider.oninput = () => {
+            theme.timetableColorOpacity = Number(ttColorSlider.value);
+            syncLabels();
+            applyTheme();
+        };
+
+        ttHeadingSlider.oninput = () => {
+            theme.timetableHeadingMix = Number(ttHeadingSlider.value);
+            syncLabels();
+            applyTheme();
+        };
+
+        document.getElementById("aurabox-gen-btn").onclick = () => {
+            generateThemeFromImage(bgInput.value, syncInputs);
+        };
+
+        document.getElementById("aurabox-import-btn").onclick = () => {
+            importTheme(syncInputs);
+        };
+
+        document.getElementById("aurabox-export-btn").onclick = () => {
+            exportTheme();
+        };
+
+        document.getElementById("aurabox-reset-btn").onclick = () => {
+            resetTheme();
+        };
+
+        document.getElementById("aurabox-save-btn").onclick = () => {
+            const nextBg = bgInput.value.trim();
+            if (!nextBg) {
+                showNotification("Background URL cannot be empty.", true);
+                return;
+            }
+
+            const parsedGrades = gradesInput.value
+                .split(",")
+                .map((c) => c.trim())
+                .filter((c) => c.startsWith("#"));
+
+            if (parsedGrades.length === 0) {
+                showNotification("Enter at least one valid #hex grade color.", true);
+                return;
+            }
+
+            theme.backgroundImage = nextBg;
+            gradeTheme = parsedGrades;
+            setThemeTransparency(percentToHexAlpha(transparencySlider.value));
+            theme.timetableColorOpacity = Number(ttColorSlider.value);
+            theme.timetableHeadingMix = Number(ttHeadingSlider.value);
+
+            saveTheme();
+            applyTheme();
+            overlay.remove();
+            showNotification("Settings saved and applied.");
+        };
     }
 
     function showNotification(message, isError = false) {
         const notification = document.createElement("div");
         notification.textContent = message;
         notification.style.cssText = `
-            position: fixed; top: 20px; right: 20px; padding: 15px 20px;
-            background: ${isError ? "#e74c3c" : "#2ecc71"};
-            color: white; border-radius: 5px; z-index: 10000;
-            font-family: inherit; font-weight: 500;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            position: fixed; top: 16px; right: 16px; padding: 10px 14px;
+            background: ${isError ? "#c0392b" : "#27ae60"};
+            color: #fff; z-index: 10002;
+            font-family: sans-serif; font-size: 13px;
         `;
         document.body.appendChild(notification);
         setTimeout(() => notification.remove(), 3000);
@@ -429,7 +606,6 @@
 
     // --- MAIN STYLING ENGINE ---
 
-    // CSS Builder to avoid thrashing style.textContent
     let cssBuffer = [];
 
     function addCSS(css) {
@@ -437,10 +613,8 @@
     }
 
     function applyTheme() {
-        // Reset buffer
         cssBuffer = [];
 
-        // Generate Styles
         styleAll();
         styleNavbar();
         styleClassesPage();
@@ -459,18 +633,81 @@
         styleLearningPage();
         styleFeedPage();
         styleSearch();
+        styleAuraBoxUI();
 
-
-        // Apply to DOM once
         styleElement.textContent = cssBuffer.join("\n");
         if (!styleElement.isConnected) {
             document.documentElement.appendChild(styleElement);
         }
 
         addCredits();
+        observersInitialized = true;
     }
 
     // --- COMPONENT STYLING FUNCTIONS ---
+
+    function styleAuraBoxUI() {
+        const modalBg = applyAlphaToHex(toSolidHex(theme.surface), "e6");
+        const btnBg = toSolidHex(theme.background_lighter);
+        const btnBorder = toSolidHex(theme.secondaryText);
+        const inputBorder = toSolidHex(theme.accent_darker);
+
+        addCSS(`
+            #aurabox-modal {
+                background-color: ${modalBg} !important;
+                backdrop-filter: blur(14px);
+                border: 1px solid ${theme.accent} !important;
+                padding: 16px;
+                width: 460px;
+                max-width: 92vw;
+                color: ${theme.text} !important;
+                font-family: sans-serif;
+                font-size: 13px;
+            }
+            #aurabox-modal strong {
+                color: ${theme.heading} !important;
+            }
+            #aurabox-modal label, #aurabox-modal span {
+                color: ${theme.text} !important;
+            }
+            #aurabox-modal input[type="text"] {
+                background-color: ${toSolidHex(theme.inputBg)} !important;
+                color: ${theme.heading} !important;
+                border: 1px solid ${inputBorder} !important;
+            }
+            #aurabox-modal input[type="text"]:focus {
+                border-color: ${theme.accent} !important;
+            }
+            #aurabox-modal input[type="range"] {
+                background-color: transparent !important;
+                accent-color: ${theme.accent} !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 2px 0 0 0 !important;
+                cursor: pointer;
+            }
+            #aurabox-modal button {
+                background-color: ${btnBg} !important;
+                color: ${theme.heading} !important;
+                border: 1px solid ${btnBorder} !important;
+                transition: background-color 0.12s, border-color 0.12s;
+            }
+            #aurabox-modal button:hover {
+                background-color: ${theme.accent_darker} !important;
+                border-color: ${theme.accent} !important;
+                color: ${theme.heading} !important;
+            }
+            #aurabox-modal #aurabox-save-btn {
+                background-color: ${theme.accent_darker} !important;
+                border: 1px solid ${theme.accent} !important;
+                color: ${theme.heading} !important;
+            }
+            #aurabox-modal #aurabox-save-btn:hover {
+                background-color: ${theme.accent} !important;
+                color: ${toSolidHex(theme.background)} !important;
+            }
+        `);
+    }
 
     function styleSearch() {
         addCSS(`
@@ -495,7 +732,7 @@
             .selected-item {
                 background-color:transparent !important;
             }
-        `)
+        `);
     }
 
     function styleFeedPage() {
@@ -511,16 +748,10 @@
                 border: none !important;
                 color: ${theme.heading} !important;
             }
-        `)
+        `);
     }
 
-    function styleLearningPage() {
-        // addCSS(`
-        //     .Schoolbox_Tile_Component_HomepageTileController .island section {
-        //         background-color: ${theme.background} !important;
-        //     }
-        // `)
-    }
+    function styleLearningPage() {}
 
     function styleNotificationsSettings() {
         addCSS(`
@@ -534,11 +765,10 @@
             .input-toggle {
                 transition: background 0.15s, border-color 0.15s !important;
             }
-        `)
+        `);
     }
 
     function styleCalendar() {
-
         addCSS(`
             body .reveal-modal {
                 background-color:${theme.surface};
@@ -549,11 +779,9 @@
             }
             a.fc-event {
                 border: 1px solid ${theme.accent_darker} !important;
-                // background-color: transparent !important;
             }
             tr.fc-event {
                 border: none !important;
-                // background-color: transparent !important;
             }
             .fc-event-main div b {
                 color: ${theme.text} !important;
@@ -564,7 +792,7 @@
             .fc-day-today {
                 background-color: ${theme.selectionBg} !important;
             }
-        `)
+        `);
     }
 
     function styleLeftSideBar() {
@@ -576,7 +804,6 @@
             #side-menu-mysubjects li a {
                 transition:color 0.15s;
             }
-            
         `);
     }
 
@@ -613,15 +840,17 @@
         function changeSpanStylesToColorText() {
             const spans = document.querySelectorAll("span");
             spans.forEach((span) => {
+                if (span.closest(".timetable-subject a") || span.closest("#aurabox-modal")) {
+                    return;
+                }
                 span.style.color = theme.text;
             });
         }
 
         if (document.readyState === "loading") {
-            document.addEventListener(
-                "DOMContentLoaded",
-                changeSpanStylesToColorText,
-            );
+            if (!observersInitialized) {
+                document.addEventListener("DOMContentLoaded", changeSpanStylesToColorText);
+            }
         } else {
             changeSpanStylesToColorText();
         }
@@ -675,8 +904,7 @@
     function addCredits() {
         function addTimetableCredits() {
             const subNavDL = document.querySelector("dl.sub-nav");
-            if (!subNavDL) return;
-            if (subNavDL.querySelector(".aurabox-credits")) return; // Prevent duplicate
+            if (!subNavDL || subNavDL.querySelector(".aurabox-credits")) return;
 
             const dd1 = document.createElement("dd");
             dd1.className = "aurabox-credits";
@@ -693,18 +921,21 @@
 
         function addCreditsAfterLoad() {
             const footerList = document.querySelector("#footer ul");
-            if (footerList) {
+            if (footerList && !footerList.querySelector(".aurabox-credits")) {
                 const newListItem = document.createElement("li");
-                newListItem.innerHTML = `AuraBox ${VERSION}`;
+                newListItem.className = "aurabox-credits";
+                newListItem.textContent = `AuraBox ${VERSION}`;
                 footerList.appendChild(newListItem);
             }
         }
 
         if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", () => {
-                addTimetableCredits();
-                addCreditsAfterLoad();
-            });
+            if (!observersInitialized) {
+                document.addEventListener("DOMContentLoaded", () => {
+                    addTimetableCredits();
+                    addCreditsAfterLoad();
+                });
+            }
         } else {
             addTimetableCredits();
             addCreditsAfterLoad();
@@ -763,13 +994,12 @@
                 background: transparent;
             }
 
-            .VueTables__wrapper, .VueTables__table-footer, .filters[data-v-053bbdac], .VueTables__search, #component-layout .column-left .island section, .empty-state, .empty-state-flex-centered, #component-layout .column-right .component-titlebar, .editPanel.socialstream-new-post, #component-layout .column-left .component-titlebar, .calendar-list>li, .marking-input-list>li, .weather-list>li, .weather-forecast>li, .action-list>li, ul.az-list>li, ul.az-error-list>li, .resource-list>li, .permission-list>li, .news-list>li, .subject-list>li, .activity-list>li, .information-list>li, .VueTables__wrapper, .VueTables__table-footer, .filters[data-v-053bbdac], .VueTables__search, #component-layout .column-left .island section, .empty-state, .empty-state-flex-centered, #component-layout .column-right .component-titlebar, .editPanel.socialstream-new-post, #component-layout .column-left .component-titlebar, .calendar-list>li, .marking-input-list>li, .weather-list>li, .weather-forecast>li, .action-list>li, ul.az-list>li, ul.az-error-list>li, .resource-list>li, .permission-list>li, .news-list>li, .subject-list>li, .activity-list>li, .information-list>li, .VueTables__wrapper, .VueTables__table-footer, .filters[data-v-053bbdac], .VueTables__search, #component-layout .column-left .island section, .empty-state, .empty-state-flex-centered, #component-layout .column-right .component-titlebar, .editPanel.socialstream-new-post, #component-layout .column-left .component-titlebar, .calendar-list>li, .marking-input-list>li, .weather-list>li, .weather-forecast>li, .action-list>li, ul.az-list>li, ul.az-error-list>li, .resource-list>li, .permission-list>li, .news-list>li, .subject-list>li, .activity-list>li, .information-list>li, .VueTables__wrapper, .VueTables__table-footer, .filters[data-v-053bbdac], .VueTables__search, #component-layout .column-left .island section, .empty-state, .empty-state-flex-centered, #component-layout .column-right .component-titlebar, .editPanel.socialstream-new-post, #component-layout .column-left .component-titlebar, .calendar-list>li, .marking-input-list>li, .weather-list>li, .weather-forecast>li, .action-list>li, ul.az-list>li, ul.az-error-list>li, .resource-list>li, .permission-list>li, .news-list>li, .subject-list>li, .activity-list>li, .information-list>li {
+            .VueTables__wrapper, .VueTables__table-footer, .filters[data-v-053bbdac], .VueTables__search, #component-layout .column-left .island section, .empty-state, .empty-state-flex-centered, #component-layout .column-right .component-titlebar, .editPanel.socialstream-new-post, #component-layout .column-left .component-titlebar, .calendar-list>li, .marking-input-list>li, .weather-list>li, .weather-forecast>li, .action-list>li, ul.az-list>li, ul.az-error-list>li, .resource-list>li, .permission-list>li, .news-list>li, .subject-list>li, .activity-list>li, .information-list>li {
                 border: 0px;
                 background-color: ${theme.background};
             }
 
             ul.grid.small-block-grid-1.medium-block-grid-2 {
-
                 background-color: ${theme.background};
             }
             .component-action section {
@@ -814,8 +1044,8 @@
             }
 
             .sbx-button__icon[data-v-4b5a0ce8]:hover {
-                fill: ${theme.heading}
-                background-color: ${theme.background_light}
+                fill: ${theme.heading};
+                background-color: ${theme.background_light};
             }
 
             section div.small-12 div.actions-small-1 nav {
@@ -828,7 +1058,7 @@
             }
 
             div.list-item a:hover {
-                background: ${theme.background_light}
+                background: ${theme.background_light};
             }
 
             .card.compact {
@@ -853,12 +1083,14 @@
             }
 
             .context-switch nav a[disabled] {
-                background-color: ${theme.inputDisabled}
+                background-color: ${theme.inputDisabled};
             }
         `);
     }
 
     function removeClassCards() {
+        if (observersInitialized) return;
+
         const observer = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
                 mutation.addedNodes.forEach((node) => {
@@ -866,8 +1098,7 @@
                     if (node.classList?.contains("card-class-image")) {
                         node.remove();
                     }
-                    const targets =
-                        node.querySelectorAll?.("div.card-class-image") || [];
+                    const targets = node.querySelectorAll?.("div.card-class-image") || [];
                     targets.forEach((el) => el.remove());
                 });
             });
@@ -1005,7 +1236,7 @@
                 --content-ui-foreground: ${theme.text};
                 --content-ui-background: ${theme.background_light};
                 --color-text-primary: ${theme.text};
-                --accent-foreground: ${theme.accent}
+                --accent-foreground: ${theme.accent};
             }
 
             .alert-box {
@@ -1055,16 +1286,53 @@
             }
 
             .left-off-canvas-menu {
-                background: ${theme.surface}
+                background: ${theme.surface};
             }
             ul.off-canvas-list li a:not([data-pwa-action=retryNotifPrompt]) {
-                color: ${theme.accent}
+                color: ${theme.accent};
             }
             .left-off-canvas-menu ul.off-canvas-list li a:hover {
                 color: ${theme.heading};
-                background-color: ${theme.background_light}
+                background-color: ${theme.background_light};
             }
         `);
+    }
+
+    function styleTimetableSubject(div) {
+        if (!(div instanceof HTMLElement)) return;
+        const anchor = div.querySelector("a");
+        if (!anchor) return;
+
+        if (!div.dataset.auraboxBaseRgb) {
+            const rawColor = div.style.backgroundColor;
+            if (!rawColor) return;
+            const rgb = rawColor.match(/\d+/g);
+            if (!rgb || rgb.length < 3) return;
+            div.dataset.auraboxBaseRgb = `${rgb[0]},${rgb[1]},${rgb[2]}`;
+        }
+
+        const [r, g, b] = div.dataset.auraboxBaseRgb.split(",").map(Number);
+        const opacity =
+            Math.max(0, Math.min(100, Number(theme.timetableColorOpacity ?? 10))) / 100;
+        div.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${opacity})`;
+
+        const mix =
+            Math.max(0, Math.min(100, Number(theme.timetableHeadingMix ?? 50))) / 100;
+        const [ar, ag, ab] = hexToRgb(theme.accent);
+        const hr = Math.round(ar * (1 - mix) + r * mix);
+        const hg = Math.round(ag * (1 - mix) + g * mix);
+        const hb = Math.round(ab * (1 - mix) + b * mix);
+        const headingColor = `rgb(${hr}, ${hg}, ${hb})`;
+
+        anchor.style.setProperty("color", headingColor, "important");
+    }
+
+    function refreshTimetableSubjects(root = document) {
+        if (root instanceof HTMLElement && root.classList?.contains("timetable-subject")) {
+            styleTimetableSubject(root);
+        }
+        const subjectDivs = root.querySelectorAll?.(".timetable-subject") || [];
+        subjectDivs.forEach(styleTimetableSubject);
     }
 
     function styleTimetablePage() {
@@ -1075,74 +1343,62 @@
     }
 
     function timeTableTransparency() {
-        const observer = new MutationObserver((mutations) => {
-            mutations.forEach((mutation) => {
-                mutation.addedNodes.forEach((node) => {
-                    if (!(node instanceof HTMLElement)) return;
-
-                    const subjectDivs =
-                        node.querySelectorAll?.(".timetable-subject") || [];
-                    subjectDivs.forEach((div) => {
-                        const anchor = div.querySelector("a");
-                        if (!anchor) return;
-                        const [r, g, b] = div.style.backgroundColor
-                            .match(/\d+/g)
-                            .map(Number);
-                        const alpha = 0.1; // Apply new RGBA color
-                        div.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        if (!observersInitialized) {
+            const observer = new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => {
+                    mutation.addedNodes.forEach((node) => {
+                        if (node instanceof HTMLElement) {
+                            refreshTimetableSubjects(node);
+                        }
                     });
                 });
             });
-        });
 
-        observer.observe(document, { childList: true, subtree: true });
+            observer.observe(document, { childList: true, subtree: true });
+        } else {
+            refreshTimetableSubjects(document);
+        }
     }
 
     function optimizeTimetableLayout() {
-        // 1. CSS to compress the table, expand width, and fill cells
         addCSS(`
-
-            /* Remove padding from table cells so the subject div touches edges */
             table.timetable td {
                 padding: 0px !important;
-                height: 1px !important; /* CSS Trick: Forces cells to share height */
+                height: 1px !important;
                 vertical-align: top !important;
             }
 
-            /* Ensure the intermediate div inside td fills the space */
             table.timetable td > div {
                 height: 100% !important;
                 width: 100% !important;
             }
 
-            /* Make the subject container fill the parent completely */
             .timetable-subject {
                 height: 100% !important;
                 width: 100% !important;
                 min-height: 40px !important;
-                padding: 6px !important; /* Add internal padding for text */
+                padding: 6px !important;
                 box-sizing: border-box !important;
                 margin: 0 !important;
-                border-radius: 0 !important; /* Optional: squared edges look better when filling */
+                border-radius: 0 !important;
             }
 
-            /* Adjust font sizes for compact view */
             .timetable-subject a {
                 font-size: 0.9em;
                 font-weight: bold;
-                display: block; /* Helps clickable area */
+                display: block;
+            }
+            .timetable-subject a * {
+                color: inherit !important;
             }
             .timetable-subject div {
                 font-size: 0.8em;
                 line-height: 1.2;
             }
 
-            /* Keep header padding */
             table.timetable th {
                 padding: 4px !important;
             }
-
-            /* Flex container for the header to sit next to buttons */
 
             .timetable-header-flex dl.sub-nav {
                 margin: 0 !important;
@@ -1171,10 +1427,6 @@
                 flex: 1;
             }
 
-            // .row{
-            //     flex: none;
-            // }
-
             .row[data-timetable-wrapper], .row[data-timetable-wrapper] > div.small-12.columns, .row[data-timetable-wrapper] > div.small-12.columns > .scrollable, .row[data-timetable-wrapper] > div.small-12.columns > .scrollable > timetable {
                 flex: 1;
                 display: flex;
@@ -1190,34 +1442,19 @@
                 backdrop-filter:blur(${theme.blur_amount}px);
             }
             .timetable tbody td, timetable thead td {
-                // border: 2px solid transparent !important;
                 backdrop-filter:blur(${theme.blur_amount}px);
             }
         `);
 
-        // 2. JS to move the Header Title next to the Buttons
         const moveHeader = () => {
             const subNav = document.querySelector("dl.sub-nav");
-            const originalTitle = document.querySelector(
-                "h1[data-timetable-title]",
-            );
+            const originalTitle = document.querySelector("h1[data-timetable-title]");
 
-            if (
-                subNav &&
-                originalTitle &&
-                !document.querySelector(".timetable-header-flex")
-            ) {
-                // The subNav is usually in: div.row > div.small-12 > dl.sub-nav
+            if (subNav && originalTitle && !document.querySelector(".timetable-header-flex")) {
                 const container = subNav.parentElement;
-
-                // Create a wrapper for flex styling
                 const flexWrapper = document.createElement("div");
                 flexWrapper.className = "timetable-header-flex";
-
-                // Insert wrapper into the column
                 container.insertBefore(flexWrapper, subNav);
-
-                // Move elements into wrapper: Title first, then buttons
                 flexWrapper.appendChild(originalTitle);
                 flexWrapper.appendChild(subNav);
             }
@@ -1230,21 +1467,16 @@
             if (firstCol) {
                 firstCol.remove();
             }
-        } // Run once on load removeFirstColumn();
-
-        const observer = new MutationObserver(() => {});
-        if (document.body instanceof Node) {
-            observer.observe(document.body, { childList: true, subtree: true });
-        } else {
-            console.warn("document.body is not ready yet");
         }
 
         if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", () => {
-                moveHeader();
-                removeFirstColumn("div.row[data-timetable-wrapper]");
-                removeFirstColumn("div.row-hide[data-timetable-wrapper]");
-            });
+            if (!observersInitialized) {
+                document.addEventListener("DOMContentLoaded", () => {
+                    moveHeader();
+                    removeFirstColumn("div.row[data-timetable-wrapper]");
+                    removeFirstColumn("div.row-hide[data-timetable-wrapper]");
+                });
+            }
         } else {
             moveHeader();
         }
@@ -1335,74 +1567,44 @@
         `);
     }
 
+    function styleGradeElement(el, color) {
+        el.style.setProperty("border-color", color, "important");
+        el.style.setProperty("background-color", color + "96", "important");
+        el.style.setProperty("background-image", "none", "important");
+        el.style.setProperty("fill", color, "important");
+    }
+
+    function refreshAllGradeElements(root = document) {
+        for (let i = 1; i <= 10; i++) {
+            const index = Math.max(0, Math.min(gradeTheme.length - 1, 10 - i));
+            const color = gradeTheme[index];
+            if (root instanceof HTMLElement && root.classList?.contains(`gradient-${i}-bg`)) {
+                styleGradeElement(root, color);
+            }
+            const descendants = root.querySelectorAll?.(`div.gradient-${i}-bg`) || [];
+            descendants.forEach((el) => styleGradeElement(el, color));
+        }
+    }
+
     function styleGradesPage() {
-        const observer = new MutationObserver((mutations) => {
-            mutations.forEach((mutation) => {
-                mutation.addedNodes.forEach((node) => {
-                    if (!(node instanceof HTMLElement)) return;
-
-                    for (let i = 1; i <= 10; i++) {
-                        // Fix for out of bounds indexing.
-                        // gradeTheme is length 8.
-                        // If i=1, 10-1 = 9 (undefined).
-                        // If i=10, 10-10 = 0 (defined).
-                        const index = Math.max(
-                            0,
-                            Math.min(gradeTheme.length - 1, 10 - i),
-                        );
-                        const color = gradeTheme[index];
-
-                        if (
-                            node.classList &&
-                            node.classList.contains(`gradient-${i}-bg`)
-                        ) {
-                            node.style.setProperty(
-                                "border-color",
-                                color,
-                                "important",
-                            );
-                            node.style.setProperty(
-                                "background-image",
-                                color+"96",
-                                "important",
-                            );
-                            node.style.setProperty(
-                                "background-image",
-                                "none",
-                                "important",
-                            );
-                            node.style.setProperty("fill", color, "important");
+        if (!observersInitialized) {
+            const observer = new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => {
+                    mutation.addedNodes.forEach((node) => {
+                        if (node instanceof HTMLElement) {
+                            refreshAllGradeElements(node);
                         }
-                        const descendants = node.querySelectorAll(
-                            `div.gradient-${i}-bg`,
-                        );
-                        descendants.forEach((el) => {
-                            el.style.setProperty(
-                                "border-color",
-                                color,
-                                "important",
-                            );
-                            el.style.setProperty(
-                                "background-color",
-                                color+"96",
-                                "important",
-                            );
-                            el.style.setProperty(
-                                "background-image",
-                                "none",
-                                "important",
-                            );
-                            el.style.setProperty("fill", color, "important");
-                        });
-                    }
+                    });
                 });
             });
-        });
 
-        observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true,
-        });
+            observer.observe(document.documentElement, {
+                childList: true,
+                subtree: true,
+            });
+        } else {
+            refreshAllGradeElements(document);
+        }
 
         addCSS(`
             blockquote {
@@ -1412,15 +1614,15 @@
                 font-weight: 400;
             }
             blockquote:before {
-                color: ${theme.accent}
+                color: ${theme.accent};
             }
-            
+
             blockquote p {
                 color:inherit;
             }
 
             .activity-list.group {
-                border-bottom: 1rem solid ${theme.background}
+                border-bottom: 1rem solid ${theme.background};
             }
 
             div.flex-grade div.small-12 a p {
@@ -1453,14 +1655,7 @@
 
     // --- INITIALIZATION ---
 
-    GM_registerMenuCommand("AuraBox: Settings", openSettingsModal);
-    GM_registerMenuCommand(
-        "AuraBox: Export New Theme from Image",
-        exportThemeFromImage,
-    );
-    GM_registerMenuCommand("AuraBox: Export Current Theme", exportTheme);
-    GM_registerMenuCommand("AuraBox: Import Theme", importTheme);
-    GM_registerMenuCommand("AuraBox: Reset to Default", resetTheme);
+    GM_registerMenuCommand("AuraBox", openThemeModal);
 
     loadSavedTheme();
     applyTheme();
