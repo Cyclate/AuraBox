@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuraBox
 // @namespace    http://tampermonkey.net/
-// @version      vAlpha.2.9.0
+// @version      v0.3.0
 // @description  Theming Agent for SchoolBox
 // @author       Cyclate
 // @match        https://link.stleonards.vic.edu.au/*
@@ -14,7 +14,7 @@
 (function () {
     "use strict";
 
-    const VERSION = "vAlpha.2.9.0";
+    const VERSION = "v0.3.0";
 
     const defaultTransparency = "40";
 
@@ -912,7 +912,7 @@
 
             const dd2 = document.createElement("dd");
             dd2.className = "aurabox-credits";
-            dd2.innerHTML = `<a class="credit-button" href="https://github.com/Cyclate" target="_blank">Check out my other projects!</a>`;
+            dd2.innerHTML = `<a class="credit-button" href="https://github.com/Cyclate/AuraBox/wiki" target="_blank">AuraBox Wiki</a>`;
 
             const firstDD = subNavDL.querySelector("dd");
             subNavDL.insertBefore(dd1, firstDD);
