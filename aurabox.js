@@ -4,7 +4,7 @@
 // @version      v0.3.0
 // @description  Theming Agent for SchoolBox
 // @author       Cyclate
-// @match        https://link.stleonards.vic.edu.au/*
+// @match        [SCHOOLBOX PAGE]/*
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
