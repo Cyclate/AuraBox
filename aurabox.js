@@ -1,20 +1,25 @@
 // ==UserScript==
 // @name         AuraBox
 // @namespace    http://tampermonkey.net/
-// @version      v0.3.0
+// @version      v0.3.1
 // @description  Theming Agent for SchoolBox
 // @author       Cyclate
-// @match        [SCHOOLBOX PAGE]/*
+// @match        [SCHOOLBOX URL]/*
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      raw.githubusercontent.com
 // ==/UserScript==
 
 (function () {
     "use strict";
 
-    const VERSION = "v0.3.0";
+    const VERSION = "v0.3.1";
+    const VERSION_CHECK_URL =
+        "https://raw.githubusercontent.com/Cyclate/AuraBox/main/latest-version.txt";
+    const RELEASES_URL = "https://github.com/Cyclate/AuraBox/releases";
 
     const defaultTransparency = "40";
 
@@ -76,6 +81,88 @@
 
     const styleElement = document.createElement("style");
     let observersInitialized = false;
+
+    // --- UPDATE CHECKER ---
+
+    function parseVersionParts(ver) {
+        return String(ver || "")
+            .replace(/^v/i, "")
+            .split(/[^0-9]+/)
+            .filter(Boolean)
+            .map(Number);
+    }
+
+    function isNewerVersion(current, latest) {
+        const cur = String(current || "").trim();
+        const lat = String(latest || "").trim();
+        if (!lat || cur === lat) return false;
+
+        const curIsAlpha = /alpha/i.test(cur);
+        const latIsAlpha = /alpha/i.test(lat);
+        if (curIsAlpha && !latIsAlpha) return true;
+        if (!curIsAlpha && latIsAlpha) return false;
+
+        const curParts = parseVersionParts(cur);
+        const latParts = parseVersionParts(lat);
+        const len = Math.max(curParts.length, latParts.length);
+
+        for (let i = 0; i < len; i++) {
+            const a = curParts[i] || 0;
+            const b = latParts[i] || 0;
+            if (b > a) return true;
+            if (b < a) return false;
+        }
+        return false;
+    }
+
+    function showUpdatePopup(latestVersion) {
+        const render = () => {
+            if (document.getElementById("aurabox-update-overlay")) return;
+
+            const overlay = document.createElement("div");
+            overlay.id = "aurabox-update-overlay";
+            overlay.style.cssText = `
+                position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+                z-index: 10002; display: flex; justify-content: center; align-items: center;
+            `;
+
+            const popup = document.createElement("div");
+            popup.id = "aurabox-update-popup";
+            popup.innerHTML = `
+                <span><strong>AuraBox ${latestVersion}</strong> is out! (You have ${VERSION})</span>
+                <button id="aurabox-update-link" type="button" onclick="window.open('${RELEASES_URL}', '_blank', 'noopener,noreferrer')" style="margin-left:4px; padding:4px 12px; border:1px solid #111; background:#111; color:#fff; font-weight:600; cursor:pointer;">Update</button>
+                <button id="aurabox-update-dismiss" type="button" style="margin-left:10px; padding:4px 10px; border:1px solid #ccc; background:transparent; cursor:pointer;">Later</button>`;
+            overlay.appendChild(popup);
+            document.body.appendChild(overlay);
+            document.getElementById("aurabox-update-dismiss").onclick = () =>
+                overlay.remove();
+            overlay.onclick = (e) => {
+                if (e.target === overlay) overlay.remove();
+            };
+        };
+
+        if (document.body) {
+            render();
+        } else {
+            document.addEventListener("DOMContentLoaded", render, {
+                once: true,
+            });
+        }
+    }
+
+    function checkForUpdates() {
+        GM_xmlhttpRequest({
+            method: "GET",
+            url: `${VERSION_CHECK_URL}?t=${Date.now()}`,
+            onload: (res) => {
+                if (res.status < 200 || res.status >= 300) return;
+                const latestVersion = (res.responseText || "").trim();
+                if (isNewerVersion(VERSION, latestVersion)) {
+                    showUpdatePopup(latestVersion);
+                }
+            },
+        });
+    }
 
     // --- COLOR MATH FUNCTIONS ---
 
@@ -183,7 +270,10 @@
         const savedData = GM_getValue("AuraBoxTheme", null);
         if (savedData && savedData.theme) {
             theme = { ...defaultTheme, ...savedData.theme };
-            if (Array.isArray(savedData.gradeTheme) && savedData.gradeTheme.length > 0) {
+            if (
+                Array.isArray(savedData.gradeTheme) &&
+                savedData.gradeTheme.length > 0
+            ) {
                 gradeTheme = [...savedData.gradeTheme];
             }
         } else {
@@ -218,10 +308,18 @@
                 const canvas = document.createElement("canvas");
                 const ctx = canvas.getContext("2d");
                 canvas.width = 100;
-                canvas.height = Math.max(1, Math.round(100 * (img.height / img.width)));
+                canvas.height = Math.max(
+                    1,
+                    Math.round(100 * (img.height / img.width)),
+                );
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                const data = ctx.getImageData(
+                    0,
+                    0,
+                    canvas.width,
+                    canvas.height,
+                ).data;
                 let r = 0,
                     g = 0,
                     b = 0,
@@ -279,7 +377,7 @@
                     const stepL = 60 - i * 5;
                     const stepS = accSat - i * 5;
                     generatedGrades.push(
-                        hslToHex(h, Math.max(stepS, 20), Math.max(stepL, 15))
+                        hslToHex(h, Math.max(stepS, 20), Math.max(stepL, 15)),
                     );
                 }
 
@@ -294,7 +392,7 @@
                 console.error(e);
                 showNotification(
                     "Could not read image data (CORS restriction likely).",
-                    true
+                    true,
                 );
             }
         };
@@ -314,7 +412,8 @@
 
         const dataStr = JSON.stringify(exportData, null, 2);
         const dataUri =
-            "data:application/json;charset=utf-8," + encodeURIComponent(dataStr);
+            "data:application/json;charset=utf-8," +
+            encodeURIComponent(dataStr);
         const filename = `AuraBox-theme-${new Date().toISOString().split("T")[0]}.json`;
 
         const link = document.createElement("a");
@@ -325,7 +424,11 @@
 
     function parseImportedTheme(rawText) {
         const importedData = JSON.parse(rawText);
-        if (!importedData || typeof importedData !== "object" || Array.isArray(importedData)) {
+        if (
+            !importedData ||
+            typeof importedData !== "object" ||
+            Array.isArray(importedData)
+        ) {
             throw new Error("Invalid JSON structure");
         }
 
@@ -390,7 +493,9 @@
             const reader = new FileReader();
             reader.onload = (ev) => {
                 try {
-                    const { nextTheme, nextGrades } = parseImportedTheme(ev.target.result);
+                    const { nextTheme, nextGrades } = parseImportedTheme(
+                        ev.target.result,
+                    );
                     theme = nextTheme;
                     gradeTheme = nextGrades;
 
@@ -489,11 +594,19 @@
 
         const bgInput = document.getElementById("aurabox-bg-input");
         const gradesInput = document.getElementById("aurabox-grades-input");
-        const transparencySlider = document.getElementById("aurabox-transparency-slider");
-        const transparencyVal = document.getElementById("aurabox-transparency-val");
-        const ttColorSlider = document.getElementById("aurabox-tt-color-slider");
+        const transparencySlider = document.getElementById(
+            "aurabox-transparency-slider",
+        );
+        const transparencyVal = document.getElementById(
+            "aurabox-transparency-val",
+        );
+        const ttColorSlider = document.getElementById(
+            "aurabox-tt-color-slider",
+        );
         const ttColorVal = document.getElementById("aurabox-tt-color-val");
-        const ttHeadingSlider = document.getElementById("aurabox-tt-heading-slider");
+        const ttHeadingSlider = document.getElementById(
+            "aurabox-tt-heading-slider",
+        );
         const ttHeadingVal = document.getElementById("aurabox-tt-heading-val");
 
         const syncLabels = () => {
@@ -505,12 +618,20 @@
         const syncInputs = () => {
             bgInput.value = theme.backgroundImage;
             gradesInput.value = gradeTheme.join(", ");
-            transparencySlider.value = String(hexAlphaToPercent(theme.transparency));
+            transparencySlider.value = String(
+                hexAlphaToPercent(theme.transparency),
+            );
             ttColorSlider.value = String(
-                Math.max(0, Math.min(100, Number(theme.timetableColorOpacity ?? 10)))
+                Math.max(
+                    0,
+                    Math.min(100, Number(theme.timetableColorOpacity ?? 10)),
+                ),
             );
             ttHeadingSlider.value = String(
-                Math.max(0, Math.min(100, Number(theme.timetableHeadingMix ?? 50)))
+                Math.max(
+                    0,
+                    Math.min(100, Number(theme.timetableHeadingMix ?? 50)),
+                ),
             );
             syncLabels();
         };
@@ -574,7 +695,10 @@
                 .filter((c) => c.startsWith("#"));
 
             if (parsedGrades.length === 0) {
-                showNotification("Enter at least one valid #hex grade color.", true);
+                showNotification(
+                    "Enter at least one valid #hex grade color.",
+                    true,
+                );
                 return;
             }
 
@@ -653,21 +777,29 @@
         const inputBorder = toSolidHex(theme.accent_darker);
 
         addCSS(`
-            #aurabox-modal {
+            #aurabox-modal, #aurabox-update-popup {
                 background-color: ${modalBg} !important;
                 backdrop-filter: blur(14px);
                 border: 1px solid ${theme.accent} !important;
                 padding: 16px;
-                width: 460px;
-                max-width: 92vw;
                 color: ${theme.text} !important;
                 font-family: sans-serif;
                 font-size: 13px;
             }
-            #aurabox-modal strong {
+            #aurabox-modal {
+                width: 460px;
+                max-width: 92vw;
+            }
+            #aurabox-update-popup {
+                position: relative;
+                width: 430px;
+                max-width: 92vw;
+                margin: auto;
+            }
+            #aurabox-modal strong, #aurabox-update-popup strong {
                 color: ${theme.heading} !important;
             }
-            #aurabox-modal label, #aurabox-modal span {
+            #aurabox-modal label, #aurabox-modal span, #aurabox-update-popup div {
                 color: ${theme.text} !important;
             }
             #aurabox-modal input[type="text"] {
@@ -686,23 +818,24 @@
                 margin: 2px 0 0 0 !important;
                 cursor: pointer;
             }
-            #aurabox-modal button {
+            #aurabox-modal button, #aurabox-update-popup button {
                 background-color: ${btnBg} !important;
                 color: ${theme.heading} !important;
                 border: 1px solid ${btnBorder} !important;
                 transition: background-color 0.12s, border-color 0.12s;
             }
-            #aurabox-modal button:hover {
+            #aurabox-modal button:hover, #aurabox-update-popup button:hover {
                 background-color: ${theme.accent_darker} !important;
                 border-color: ${theme.accent} !important;
                 color: ${theme.heading} !important;
             }
-            #aurabox-modal #aurabox-save-btn {
+            #aurabox-modal #aurabox-save-btn, #aurabox-update-popup #aurabox-update-link {
                 background-color: ${theme.accent_darker} !important;
                 border: 1px solid ${theme.accent} !important;
                 color: ${theme.heading} !important;
+                display: inline-block;
             }
-            #aurabox-modal #aurabox-save-btn:hover {
+            #aurabox-modal #aurabox-save-btn:hover, #aurabox-update-popup #aurabox-update-link:hover {
                 background-color: ${theme.accent} !important;
                 color: ${toSolidHex(theme.background)} !important;
             }
@@ -840,7 +973,11 @@
         function changeSpanStylesToColorText() {
             const spans = document.querySelectorAll("span");
             spans.forEach((span) => {
-                if (span.closest(".timetable-subject a") || span.closest("#aurabox-modal")) {
+                if (
+                    span.closest(".timetable-subject a") ||
+                    span.closest("#aurabox-modal") ||
+                    span.closest("#aurabox-update-popup")
+                ) {
                     return;
                 }
                 span.style.color = theme.text;
@@ -849,7 +986,10 @@
 
         if (document.readyState === "loading") {
             if (!observersInitialized) {
-                document.addEventListener("DOMContentLoaded", changeSpanStylesToColorText);
+                document.addEventListener(
+                    "DOMContentLoaded",
+                    changeSpanStylesToColorText,
+                );
             }
         } else {
             changeSpanStylesToColorText();
@@ -1098,7 +1238,8 @@
                     if (node.classList?.contains("card-class-image")) {
                         node.remove();
                     }
-                    const targets = node.querySelectorAll?.("div.card-class-image") || [];
+                    const targets =
+                        node.querySelectorAll?.("div.card-class-image") || [];
                     targets.forEach((el) => el.remove());
                 });
             });
@@ -1313,11 +1454,17 @@
 
         const [r, g, b] = div.dataset.auraboxBaseRgb.split(",").map(Number);
         const opacity =
-            Math.max(0, Math.min(100, Number(theme.timetableColorOpacity ?? 10))) / 100;
+            Math.max(
+                0,
+                Math.min(100, Number(theme.timetableColorOpacity ?? 10)),
+            ) / 100;
         div.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${opacity})`;
 
         const mix =
-            Math.max(0, Math.min(100, Number(theme.timetableHeadingMix ?? 50))) / 100;
+            Math.max(
+                0,
+                Math.min(100, Number(theme.timetableHeadingMix ?? 50)),
+            ) / 100;
         const [ar, ag, ab] = hexToRgb(theme.accent);
         const hr = Math.round(ar * (1 - mix) + r * mix);
         const hg = Math.round(ag * (1 - mix) + g * mix);
@@ -1328,7 +1475,10 @@
     }
 
     function refreshTimetableSubjects(root = document) {
-        if (root instanceof HTMLElement && root.classList?.contains("timetable-subject")) {
+        if (
+            root instanceof HTMLElement &&
+            root.classList?.contains("timetable-subject")
+        ) {
             styleTimetableSubject(root);
         }
         const subjectDivs = root.querySelectorAll?.(".timetable-subject") || [];
@@ -1448,9 +1598,15 @@
 
         const moveHeader = () => {
             const subNav = document.querySelector("dl.sub-nav");
-            const originalTitle = document.querySelector("h1[data-timetable-title]");
+            const originalTitle = document.querySelector(
+                "h1[data-timetable-title]",
+            );
 
-            if (subNav && originalTitle && !document.querySelector(".timetable-header-flex")) {
+            if (
+                subNav &&
+                originalTitle &&
+                !document.querySelector(".timetable-header-flex")
+            ) {
                 const container = subNav.parentElement;
                 const flexWrapper = document.createElement("div");
                 flexWrapper.className = "timetable-header-flex";
@@ -1578,10 +1734,14 @@
         for (let i = 1; i <= 10; i++) {
             const index = Math.max(0, Math.min(gradeTheme.length - 1, 10 - i));
             const color = gradeTheme[index];
-            if (root instanceof HTMLElement && root.classList?.contains(`gradient-${i}-bg`)) {
+            if (
+                root instanceof HTMLElement &&
+                root.classList?.contains(`gradient-${i}-bg`)
+            ) {
                 styleGradeElement(root, color);
             }
-            const descendants = root.querySelectorAll?.(`div.gradient-${i}-bg`) || [];
+            const descendants =
+                root.querySelectorAll?.(`div.gradient-${i}-bg`) || [];
             descendants.forEach((el) => styleGradeElement(el, color));
         }
     }
@@ -1659,4 +1819,5 @@
 
     loadSavedTheme();
     applyTheme();
+    checkForUpdates();
 })();
