@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuraBox
 // @namespace    http://tampermonkey.net/
-// @version      v1.0
+// @version      v1.0.0
 // @description  Theming Agent for SchoolBox
 // @author       Cyclate
 // @match        [YOUR-SCHOOLBOX-URL]/*
@@ -16,7 +16,7 @@
 (function () {
     "use strict";
 
-    const VERSION = "v1.0";
+    const VERSION = "v1.0.0";
     // Schema version matches the AuraBox version where the schema last changed.
     // Stored at the top level of saved/exported JSON only (not inside `theme`).
     //   1.0 = current semantic token schema (canvas, surface-*, text-*, accent-*)
