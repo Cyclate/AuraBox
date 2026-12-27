@@ -274,14 +274,14 @@
     // --- THEME PRESETS (move `default: true` to change the fallback default theme) ---
 
     const BUILTIN_PRESETS = {
-        "aurabox-v10": {
-            label: "AuraBox v1.0",
+        "aurabox-v100": {
+            label: "AuraBox v1.0.0",
             default: true,
             theme: {
                 colorScheme: "dark",
                 backgroundMode: "image",
                 backgroundImage: DEFAULT_WALLPAPER,
-                fontFamily: "",
+                fontFamily: '"Nunito", system-ui, sans-serif',
                 cornerRadius: 9,
                 transparency: DEFAULT_TRANSPARENCY,
                 blur: 10,
@@ -320,8 +320,8 @@
                 "#f38ba8",
             ],
         },
-        "aura-v031": {
-            label: "Aura v0.3.1",
+        "aurabox-v031": {
+            label: "AuraBox v0.3.1",
             theme: {
                 colorScheme: "dark",
                 backgroundMode: "image",
